@@ -21,6 +21,8 @@ export const api = {
   snapWidget: (accountId: string, side?: 'left' | 'right') => invoke<void>('snap_account_widget', { accountId, side: side ?? null }),
   detectKeyboardKey: () => invoke<number>('detect_keyboard_key'),
   simulateKeyHold: (keyCode: number, durationMs: number) => invoke<void>('simulate_key_hold', { keyCode, durationMs }),
+  simulateKeyDown: (keyCode: number) => invoke<void>('simulate_key_down', { keyCode }),
+  simulateKeyUp: (keyCode: number) => invoke<void>('simulate_key_up', { keyCode }),
 };
 export function appError(value: unknown): AppError {
   if (value && typeof value === 'object' && 'code' in value && 'message' in value) return value as AppError;

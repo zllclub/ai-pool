@@ -293,5 +293,6 @@ body .card-header .pin-button.is-pinned:hover { color: #315abe; background: #dfe
 .detected-key { display: flex; align-items: center; justify-content: space-between; padding: 9px 11px; color: #8b96a6; background: #fbfcfd; border: 1px solid #e8ebf0; border-radius: 6px; font-size: 10px; }
 .detected-key strong { color: #52647e; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 500; }
 .tool-actions { display: flex; gap: 8px; margin-top: 14px; }
+body .tool-actions .is-holding-key { background: #3559bc; box-shadow: 0 0 0 3px #d9e3ff; }
 .tool-hint { margin: 14px 0 0; padding-top: 11px; color: #98a1af; border-top: 1px solid #eef0f3; font-size: 9px; line-height: 1.65; }
 .tool-notice { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 8px 10px; color: #5b769b; background: #f1f5fb; border: 1px solid #dfe8f6; border-radius: 6px; font-size: 10px; }

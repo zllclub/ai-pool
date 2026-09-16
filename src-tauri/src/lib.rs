@@ -109,7 +109,9 @@ pub fn run() {
             set_widget_expanded,
             snap_account_widget,
             detect_keyboard_key,
-            simulate_key_hold
+            simulate_key_hold,
+            simulate_key_down,
+            simulate_key_up
         ])
         .build(tauri::generate_context!())
         .expect("Tauri runtime initialization failed");
