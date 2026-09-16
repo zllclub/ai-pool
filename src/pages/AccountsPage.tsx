@@ -12,6 +12,7 @@ import Empty from '@arco-design/web-react/es/Empty';
 import { AccountCard } from '../components/AccountCard';
 import { Icon } from '../components/Icon';
 import { RequestLogsPage } from './RequestLogsPage';
+import { ToolsPage } from './ToolsPage';
 import appIcon from '../assets/app-icon.png';
 import { api, appError } from '../services/tauri';
 import { accountRefreshMinutes, fiveHourRemaining, isEligiblePiSuccessor, isLowQuotaRefreshActive, recordRefreshResult, shouldAutoSwitchPi, weeklyRemaining, REFRESH_POLICY_EVENT, REFRESH_POLICY_KEY } from '../services/refreshPolicy';
@@ -44,7 +45,7 @@ function orderAccounts(accounts: CodexAccount[], order: string[]) {
 }
 
 export function AccountsPage() {
-  const [section, setSection] = useState<'accounts' | 'logs'>('accounts');
+  const [section, setSection] = useState<'accounts' | 'logs' | 'tools'>('accounts');
   const [accounts, setAccounts] = useState<CodexAccount[]>([]);
   const [runtimes, setRuntimes] = useState<RuntimeStatus[]>([]);
   const [errors, setErrors] = useState<Record<string, AppError>>({});
@@ -409,6 +410,7 @@ export function AccountsPage() {
       <nav className="sidebar-nav" aria-label="工作空间">
         <button type="button" className={`nav-item${section === 'accounts' ? ' nav-active' : ''}`} aria-current={section === 'accounts' ? 'page' : undefined} onClick={() => setSection('accounts')}><Icon name="grid" size={18}/>账号管理</button>
         <button type="button" className={`nav-item${section === 'logs' ? ' nav-active' : ''}`} aria-current={section === 'logs' ? 'page' : undefined} onClick={() => setSection('logs')}><Icon name="logs" size={18}/>请求日志</button>
+        <button type="button" className={`nav-item${section === 'tools' ? ' nav-active' : ''}`} aria-current={section === 'tools' ? 'page' : undefined} onClick={() => setSection('tools')}><Icon name="keyboard" size={18}/>实用工具</button>
       </nav>
       <div className="sidebar-bottom"><div className="security-note"><Icon name="shield" size={20}/><strong>本地管理</strong></div><div className="sidebar-version"><span>AIPool <small>v0.1.0</small></span></div></div>
     </aside>
@@ -429,7 +431,7 @@ export function AccountsPage() {
       </div></div>
       {loading ? <div className="empty"><Spin tip="正在连接本地凭据库…"/></div> : accounts.length ? <div className="accounts-grid">{orderedAccounts.map(a => <AccountCard key={a.id} account={a} codex={runtimes[0]?.managedId === a.id} pi={runtimes[1]?.managedId === a.id} busy={busy && (refreshing === null || refreshing === 'all' || refreshing === a.id)} refreshing={refreshing === a.id} pinned={pinnedAccounts.has(a.id)} dragging={draggingAccount === a.id} error={errors[a.id]} now={now} onAction={action} onPin={showWidget} onPointerDragStart={startAccountDrag} />)}</div> : <div className="empty"><Empty icon={<Icon name="grid" size={42}/>} description={<><h2>从你的第一个账号开始</h2><p>添加 Codex OAuth 账号，或导入上方检测到的本地账号。</p></>}/><Button type="primary" disabled={busy} onClick={() => void execute(() => doLogin())} icon={<Icon name="plus"/>}>添加 Codex 账号</Button></div>}
       <footer className="page-footer"><span><Icon name="shield" size={14}/>凭据仅在本机处理</span><span>额度为缓存快照 · 切换前请暂停运行中的 Agent</span></footer>
-      </> : <RequestLogsPage/>}
+      </> : section === 'logs' ? <RequestLogsPage/> : <ToolsPage/>}
     </main>
     {toast ? <div className="light-toast" role="status"><Icon name="check" size={15}/><span>{toast}</span></div> : null}
     <Modal title="删除这个账号？" visible={deleteCandidate !== null} onCancel={() => setDeleteCandidate(null)}

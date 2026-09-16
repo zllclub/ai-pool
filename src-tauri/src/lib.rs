@@ -9,7 +9,7 @@ mod switch;
 #[cfg(test)]
 mod tests;
 use account::{repository::Repository, service::AccountService};
-use commands::{account::*, quota::*, request_log::*, switch::*, widget::*, AppState};
+use commands::{account::*, quota::*, request_log::*, switch::*, tools::*, widget::*, AppState};
 use error::{AppError, Result};
 use std::{sync::Arc, time::Duration};
 use tauri::Manager;
@@ -107,7 +107,9 @@ pub fn run() {
             list_open_account_widgets,
             close_account_widget,
             set_widget_expanded,
-            snap_account_widget
+            snap_account_widget,
+            detect_keyboard_key,
+            simulate_key_hold
         ])
         .build(tauri::generate_context!())
         .expect("Tauri runtime initialization failed");

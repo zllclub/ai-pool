@@ -19,8 +19,13 @@ export const api = {
   closeWidget: (accountId: string) => invoke<void>('close_account_widget', { accountId }),
   setWidgetExpanded: (accountId: string, expanded: boolean) => invoke<void>('set_widget_expanded', { accountId, expanded }),
   snapWidget: (accountId: string, side?: 'left' | 'right') => invoke<void>('snap_account_widget', { accountId, side: side ?? null }),
+  detectKeyboardKey: () => invoke<number>('detect_keyboard_key'),
+  simulateKeyHold: (keyCode: number, durationMs: number) => invoke<void>('simulate_key_hold', { keyCode, durationMs }),
 };
 export function appError(value: unknown): AppError {
   if (value && typeof value === 'object' && 'code' in value && 'message' in value) return value as AppError;
-  return { code: 'IPC_ERROR', message: '无法连接本地后端，请使用 npm run tauri dev 启动应用。' };
+  // Tauri reports an unavailable command and other IPC failures as strings.
+  // Preserve that message so a packaged/old native binary is diagnosable.
+  if (typeof value === 'string') return { code: 'IPC_ERROR', message: value };
+  return { code: 'IPC_ERROR', message: '无法调用本地功能，请确认正在运行最新的 AI Pool 应用。' };
 }
