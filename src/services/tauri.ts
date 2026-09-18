@@ -10,6 +10,7 @@ export const api = {
   refresh: (accountId: string, reason: QuotaRequestReason = 'manual') => invoke<CodexAccount>('refresh_account', { accountId, reason }),
   refreshAll: (reason: QuotaRequestReason = 'manualAll') => invoke<QuotaResult[]>('refresh_all_quotas', { reason }),
   requestLogs: () => invoke<QuotaRequestLog[]>('list_quota_request_logs'),
+  configureBackgroundScheduler: (config: { autoSwitchEnabled: boolean; accountOrder: string[]; refreshMinutes: number }) => invoke<void>('configure_background_scheduler', { config }),
   switchCodex: (accountId: string) => invoke<void>('switch_codex_account', { accountId }),
   switchPi: (accountId: string) => invoke<void>('switch_pi_account', { accountId }),
   importCodex: () => invoke<CodexAccount>('import_current_codex_account'),

@@ -9,7 +9,7 @@ mod switch;
 #[cfg(test)]
 mod tests;
 use account::{repository::Repository, service::AccountService};
-use commands::{account::*, quota::*, request_log::*, switch::*, tools::*, widget::*, AppState};
+use commands::{account::*, quota::*, request_log::*, scheduler::*, switch::*, tools::*, widget::*, AppState};
 use error::{AppError, Result};
 use std::{sync::Arc, time::Duration};
 use tauri::Manager;
@@ -71,6 +71,8 @@ pub fn run() {
         .setup(|app| {
             let result = initialize(app);
             app.manage(AppState(result));
+            app.manage(SchedulerState::default());
+            start_background_scheduler(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -97,6 +99,7 @@ pub fn run() {
             refresh_account,
             refresh_all_quotas,
             list_quota_request_logs,
+            configure_background_scheduler,
             switch_codex_account,
             switch_pi_account,
             switch_both,

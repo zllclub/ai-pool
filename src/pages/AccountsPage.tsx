@@ -15,13 +15,11 @@ import { RequestLogsPage } from './RequestLogsPage';
 import { ToolsPage } from './ToolsPage';
 import appIcon from '../assets/app-icon.png';
 import { api, appError } from '../services/tauri';
-import { accountRefreshMinutes, fiveHourRemaining, isEligiblePiSuccessor, isLowQuotaRefreshActive, recordRefreshResult, shouldAutoSwitchPi, weeklyRemaining, REFRESH_POLICY_EVENT, REFRESH_POLICY_KEY } from '../services/refreshPolicy';
+import { recordRefreshResult } from '../services/refreshPolicy';
 import type { AccountAction, AppError, CodexAccount, QuotaRequestReason, RuntimeStatus } from '../types/account';
 
 const ACCOUNT_ORDER_KEY = 'account-card-order.v1';
 const AUTO_SWITCH_PI_KEY = 'auto-switch-pi.v1';
-const AUTO_SWITCH_QUOTA_MAX_AGE = 2 * 60_000;
-
 function storedAutoSwitchPi() {
   return window.localStorage.getItem(AUTO_SWITCH_PI_KEY) === 'true';
 }
@@ -52,9 +50,7 @@ export function AccountsPage() {
   const [error, setError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState<string | 'all' | null>(null);
-  const [refreshPolicyVersion, setRefreshPolicyVersion] = useState(0);
   const [autoSwitchPi, setAutoSwitchPi] = useState(storedAutoSwitchPi);
-  const [autoSwitching, setAutoSwitching] = useState(false);
   const [toast, setToast] = useState('');
   const [pinnedAccounts, setPinnedAccounts] = useState<Set<string>>(() => new Set());
   const [accountOrder, setAccountOrder] = useState<string[]>(storedAccountOrder);
@@ -73,10 +69,6 @@ export function AccountsPage() {
   const generation = useRef(0);
   const widgetStateVersion = useRef(0);
   const pointerDragCleanupRef = useRef<(() => void) | null>(null);
-  const autoSwitchRunningRef = useRef(false);
-  const autoSwitchEnabledRef = useRef(autoSwitchPi);
-  const autoSwitchEvaluatedRef = useRef('');
-  const noSuccessorNoticeAtRef = useRef(0);
   const accountsRef = useRef(accounts);
   accountsRef.current = accounts;
   const reload = useCallback(async () => {
@@ -161,83 +153,23 @@ export function AccountsPage() {
     window.localStorage.setItem('quota-refresh-minutes', String(refreshMinutes));
   }, [refreshMinutes]);
   useEffect(() => {
-    autoSwitchEnabledRef.current = autoSwitchPi;
     window.localStorage.setItem(AUTO_SWITCH_PI_KEY, String(autoSwitchPi));
   }, [autoSwitchPi]);
-  useEffect(() => {
-    const changed = () => setRefreshPolicyVersion(version => version + 1);
-    const storage = (event: StorageEvent) => { if (event.key === REFRESH_POLICY_KEY) changed(); };
-    window.addEventListener(REFRESH_POLICY_EVENT, changed);
-    window.addEventListener('storage', storage);
-    return () => {
-      window.removeEventListener(REFRESH_POLICY_EVENT, changed);
-      window.removeEventListener('storage', storage);
-    };
-  }, []);
   useEffect(() => {
     if (loading || startupRefreshStarted.current) return;
     startupRefreshStarted.current = true;
     if (accounts.length === 0) { setStartupRefreshed(true); return; }
     void refreshAll(false).finally(() => setStartupRefreshed(true));
   }, [accounts.length, loading, refreshAll]);
-  const runScheduledRefresh = useCallback(async (requests: { id: string; reason: QuotaRequestReason }[]) => {
-    if (running.current || requests.length === 0) return;
-    running.current = true;
-    try {
-      const results = await Promise.all(requests.map(async ({ id, reason }) => {
-        try {
-          const before = accountsRef.current.find(account => account.id === id);
-          const updated = await api.refresh(id, reason);
-          recordRefreshResult(before, updated);
-          return { id, error: null };
-        } catch (error) { return { id, error: appError(error) }; }
-      }));
-      setErrors(previous => {
-        const next = { ...previous };
-        for (const result of results) result.error ? next[result.id] = result.error : delete next[result.id];
-        return next;
-      });
-      await reload();
-    } finally { running.current = false; }
-  }, [reload]);
-  const accountIds = accounts.map(account => account.id).sort().join(',');
-  // Include quota snapshots so a low-quota schedule is rebuilt immediately after a refresh
-  // changes the 5H value. Depending on IDs alone leaves the old one-minute plan running.
-  const refreshPlanKey = accounts
-    .map(account => `${account.id}:${account.quota?.updatedAt ?? 0}:${fiveHourRemaining(account) ?? 'none'}`)
-    .sort()
-    .join(',');
-  const activeIds = [...new Set(runtimes.map(runtime => runtime.managedId).filter((id): id is string => Boolean(id)))].sort().join(',');
+  // Scheduling lives in Rust rather than WebView timers, which macOS throttles while hidden.
   useEffect(() => {
-    if (!startupRefreshed || !accountIds) return;
-    const active = new Set(activeIds ? activeIds.split(',') : []);
-    const plan = accounts.map(account => ({
-      id: account.id,
-      interval: accountRefreshMinutes(account, active.has(account.id), refreshMinutes) * 60_000,
-      reason: (isLowQuotaRefreshActive(account, active.has(account.id)) ? 'lowQuotaAutomatic' : 'automatic') as QuotaRequestReason,
-    }));
-    const nextRefresh = new Map(plan.map(item => [item.id, Date.now() + item.interval]));
-    const tick = () => {
-      if (running.current) return;
-      const now = Date.now();
-      const due: { id: string; reason: QuotaRequestReason }[] = [];
-      for (const item of plan) {
-        if (now < (nextRefresh.get(item.id) ?? 0)) continue;
-        due.push({ id: item.id, reason: item.reason });
-        nextRefresh.set(item.id, now + item.interval);
-      }
-      if (due.length) void runScheduledRefresh(due);
-    };
-    const shortestInterval = Math.min(...plan.map(item => item.interval));
-    const timer = window.setInterval(tick, Math.min(30_000, shortestInterval));
-    window.addEventListener('focus', tick);
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', tick);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [accountIds, activeIds, refreshMinutes, refreshPlanKey, refreshPolicyVersion, runScheduledRefresh, startupRefreshed]);
+    if (!startupRefreshed) return;
+    void api.configureBackgroundScheduler({
+      autoSwitchEnabled: autoSwitchPi,
+      accountOrder,
+      refreshMinutes,
+    }).catch(e => setError(appError(e)));
+  }, [accountOrder, autoSwitchPi, refreshMinutes, startupRefreshed]);
   useEffect(() => {
     let alive = true;
     let unlistenClosed: (() => void) | undefined;
@@ -268,59 +200,6 @@ export function AccountsPage() {
       .catch(e => setError(appError(e)));
   }, []);
   const orderedAccounts = useMemo(() => orderAccounts(accounts, accountOrder), [accountOrder, accounts]);
-  useEffect(() => {
-    if (!autoSwitchPi || !startupRefreshed || autoSwitchRunningRef.current) return;
-    const currentId = runtimes.find(runtime => runtime.runtime === 'Pi Agent')?.managedId;
-    const currentIndex = orderedAccounts.findIndex(account => account.id === currentId);
-    if (!currentId || currentIndex < 0) return;
-    const current = orderedAccounts[currentIndex];
-    if (!current.quota || Date.now() - current.quota.updatedAt > AUTO_SWITCH_QUOTA_MAX_AGE || !shouldAutoSwitchPi(current)) return;
-    const evaluation = `${current.id}:${current.quota.updatedAt}`;
-    if (autoSwitchEvaluatedRef.current === evaluation) return;
-    autoSwitchEvaluatedRef.current = evaluation;
-    autoSwitchRunningRef.current = true;
-    setAutoSwitching(true);
-
-    void (async () => {
-      let successor: CodexAccount | null = null;
-      for (const candidate of orderedAccounts.slice(currentIndex + 1)) {
-        if (!autoSwitchEnabledRef.current) return;
-        let checked = candidate;
-        if (!candidate.quota || Date.now() - candidate.quota.updatedAt > AUTO_SWITCH_QUOTA_MAX_AGE) {
-          try {
-            checked = await api.refresh(candidate.id, 'autoSwitchCheck');
-            recordRefreshResult(candidate, checked);
-            setErrors(previous => { const next = { ...previous }; delete next[candidate.id]; return next; });
-          } catch (error) {
-            setErrors(previous => ({ ...previous, [candidate.id]: appError(error) }));
-            continue;
-          }
-        }
-        if (isEligiblePiSuccessor(checked)) { successor = checked; break; }
-      }
-      if (!autoSwitchEnabledRef.current) return;
-      if (!successor) {
-        const now = Date.now();
-        if (now - noSuccessorNoticeAtRef.current > 30 * 60_000) {
-          noSuccessorNoticeAtRef.current = now;
-          setToast('当前账号之后没有满足额度条件的 Pi 候选账号');
-        }
-        return;
-      }
-
-      const latestPi = (await api.status()).find(runtime => runtime.runtime === 'Pi Agent')?.managedId;
-      if (latestPi !== current.id || !autoSwitchEnabledRef.current) return;
-      await api.switchPi(successor.id);
-      const weekly = weeklyRemaining(successor);
-      const fiveHour = fiveHourRemaining(successor);
-      const quotaSummary = [weekly == null ? null : `周 ${Math.round(weekly)}%`, fiveHour == null ? null : `5H ${Math.round(fiveHour)}%`].filter(Boolean).join(' · ');
-      setToast(`Pi 已自动切换至 ${successor.email ?? successor.accountId}${quotaSummary ? ` · ${quotaSummary}` : ''}`);
-      await reload();
-    })().catch(error => setError(appError(error))).finally(() => {
-      autoSwitchRunningRef.current = false;
-      setAutoSwitching(false);
-    });
-  }, [autoSwitchPi, orderedAccounts, reload, runtimes, startupRefreshed]);
   const startAccountDrag = useCallback((accountId: string, event: ReactPointerEvent<HTMLDivElement>) => {
     pointerDragCleanupRef.current?.();
     const source = event.currentTarget;
@@ -424,7 +303,7 @@ export function AccountsPage() {
       {error ? <Alert className="page-alert" type="error" title={error.message} content={<><code>{error.code}</code>{error.detail ? ` · ${error.detail}` : ''}</>} closable onClose={() => setError(null)}/> : null}
       <div className="toolbar"><div className="section-title">所有账号 <span>{accounts.length}</span></div><div className="toolbar-actions">
         <Popover trigger="hover" position="br" title="Pi Agent 自动切换" content={<div className="auto-switch-help"><p>周额度低于 3% 或 5H 额度低于 5% 时，按卡片顺序向后寻找可用账号。</p><small>只向后查找，不循环到顶部 · 仅判断接口提供的额度窗口</small></div>}>
-          <div className={`auto-switch-control${autoSwitchPi ? ' enabled' : ''}`}><span><Icon name="agent" size={13}/>Pi 自动切换</span><Switch size="small" checked={autoSwitchPi} loading={autoSwitching} aria-label="Pi Agent 额度不足时自动切换账号" onChange={checked => { autoSwitchEnabledRef.current = checked; setAutoSwitchPi(checked); setToast(`Pi 自动切换已${checked ? '开启' : '关闭'}`); }}/></div>
+          <div className={`auto-switch-control${autoSwitchPi ? ' enabled' : ''}`}><span><Icon name="agent" size={13}/>Pi 自动切换</span><Switch size="small" checked={autoSwitchPi} aria-label="Pi Agent 额度不足时自动切换账号" onChange={checked => { setAutoSwitchPi(checked); setToast(`Pi 自动切换已${checked ? '开启' : '关闭'}`); }}/></div>
         </Popover>
         <Popover trigger="click" position="br" title="自动刷新额度" content={<div className="refresh-frequency-popover"><span>刷新间隔</span><InputNumber aria-label="额度自动刷新间隔（分钟）" min={1} max={999} precision={0} value={refreshMinutes} onChange={value => setRefreshMinutes(Math.min(999, Math.max(1, value || 1)))}/><span>分钟</span><small>允许设置 1–999 分钟</small></div>}><Button className="refresh-settings" type="default" aria-label={`自动刷新设置，当前 ${refreshMinutes} 分钟`} title="修改自动刷新频率" icon={<Icon name="settings" size={14}/>}><span>自动刷新</span><strong>{refreshMinutes} 分钟</strong></Button></Popover>
         <Button type="default" loading={refreshing === 'all'} disabled={busy || !accounts.length} onClick={() => void refreshAll()} icon={<Icon name="refresh"/>}>刷新全部</Button>

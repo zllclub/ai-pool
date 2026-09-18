@@ -1,6 +1,7 @@
 pub mod account;
 pub mod quota;
 pub mod request_log;
+pub mod scheduler;
 pub mod switch;
 pub mod tools;
 pub mod widget;
