@@ -24,7 +24,9 @@ interface Props {
 export const AccountCard = memo(function AccountCard({ account: a, codex, pi, busy, refreshing, pinned, dragging, error, now, onAction, onPin, onPointerDragStart }: Props) {
   const accountName = a.email ?? a.accountId;
   const windows = quotaWindows(a.quota);
-  const menu = <Menu onClickMenuItem={key => { if (!busy) onAction(key as AccountAction, a); }}>
+  // Dropdown content is rendered in a portal, but its pointer events still bubble through
+  // React to this card. Do not let the card's drag handler claim a menu-item pointer.
+  const menu = <Menu onPointerDown={event => event.stopPropagation()} onClickMenuItem={key => { if (!busy) onAction(key as AccountAction, a); }}>
     <Menu.Item key="reauthorize" disabled={busy}><span className="account-menu-action"><Icon name="shield"/><span>重新授权</span></span></Menu.Item>
     <Menu.Item key="delete" disabled={busy} className="delete-menu-item"><span className="account-menu-action"><Icon name="trash"/><span>删除账号</span></span></Menu.Item>
   </Menu>;
