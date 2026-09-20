@@ -98,11 +98,12 @@ impl SchedulerState {
         let time = now();
         let mut due = Vec::new();
         {
-            let last = self.last_refresh.lock().await;
+            let mut last = self.last_refresh.lock().await;
             for account in &accounts {
                 let active = active_id.as_deref() == Some(&account.id);
                 let interval = if active && low_refresh(account) { LOW_REFRESH_MILLIS } else if active { i64::from(config.refresh_minutes) * 60_000 } else { INACTIVE_REFRESH_MILLIS };
-                if time - last.get(&account.id).copied().unwrap_or(time) >= interval { due.push((account.clone(), active && low_refresh(account))); }
+                let last_refresh = *last.entry(account.id.clone()).or_insert(time);
+                if time - last_refresh >= interval { due.push((account.clone(), active && low_refresh(account))); }
             }
         }
         for (account, low) in due {
