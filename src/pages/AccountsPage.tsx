@@ -78,7 +78,7 @@ export function AccountsPage() {
   }, []);
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(''), 2200);
+    const timer = window.setTimeout(() => setToast(''), 5000);
     return () => window.clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
@@ -122,8 +122,8 @@ export function AccountsPage() {
               setToast(`${account.email ?? account.accountId} 的额度已刷新`);
             } finally { setRefreshing(null); }
             break;
-          case 'codex': await api.switchCodex(account.id); setToast('Codex 认证文件已切换，已运行的 CLI 可能需要重启'); break;
-          case 'pi': await api.switchPi(account.id); setToast('Pi Agent 认证文件已切换'); break;
+          case 'codex': await api.switchCodex(account.id); setToast('Codex 认证文件已切换；正在运行的任务不会迁移，下一次请求前请重启旧版 CLI'); break;
+          case 'pi': await api.switchPi(account.id); setToast('Pi 认证文件已切换；正在执行的回复仍会消耗原账号，结束后下一次请求才会使用新账号'); break;
           case 'reauthorize': await doLogin(account.id); break;
         }
       } catch (e) { setErrors(prev => ({ ...prev, [account.id]: appError(e) })); throw e; }
@@ -302,7 +302,7 @@ export function AccountsPage() {
       {login ? <Alert className="page-alert" type="info" title="请在系统浏览器中完成 OpenAI 登录" content="等待本地 OAuth 回调 · 3 分钟后自动超时" action={<Button size="small" onClick={() => void api.cancel().catch(e => setError(appError(e)))}>取消登录</Button>}/> : null}
       {error ? <Alert className="page-alert" type="error" title={error.message} content={<><code>{error.code}</code>{error.detail ? ` · ${error.detail}` : ''}</>} closable onClose={() => setError(null)}/> : null}
       <div className="toolbar"><div className="section-title">所有账号 <span>{accounts.length}</span></div><div className="toolbar-actions">
-        <Popover trigger="hover" position="br" title="Pi Agent 自动切换" content={<div className="auto-switch-help"><p>周额度低于 3% 或 5H 额度低于 5% 时，按卡片顺序向后寻找可用账号。</p><small>只向后查找，不循环到顶部 · 仅判断接口提供的额度窗口</small></div>}>
+        <Popover trigger="hover" position="br" title="Pi Agent 自动切换" content={<div className="auto-switch-help"><p>周额度低于 3% 或 5H 额度低于 5% 时，按卡片顺序向后寻找可用账号。</p><small>只向后查找，不循环到顶部 · 已开始的回复不会迁移，切换从下一次请求生效</small></div>}>
           <div className={`auto-switch-control${autoSwitchPi ? ' enabled' : ''}`}><span><Icon name="agent" size={13}/>Pi 自动切换</span><Switch size="small" checked={autoSwitchPi} aria-label="Pi Agent 额度不足时自动切换账号" onChange={checked => { setAutoSwitchPi(checked); setToast(`Pi 自动切换已${checked ? '开启' : '关闭'}`); }}/></div>
         </Popover>
         <Popover trigger="click" position="br" title="自动刷新额度" content={<div className="refresh-frequency-popover"><span>刷新间隔</span><InputNumber aria-label="额度自动刷新间隔（分钟）" min={1} max={999} precision={0} value={refreshMinutes} onChange={value => setRefreshMinutes(Math.min(999, Math.max(1, value || 1)))}/><span>分钟</span><small>允许设置 1–999 分钟</small></div>}><Button className="refresh-settings" type="default" aria-label={`自动刷新设置，当前 ${refreshMinutes} 分钟`} title="修改自动刷新频率" icon={<Icon name="settings" size={14}/>}><span>自动刷新</span><strong>{refreshMinutes} 分钟</strong></Button></Popover>
